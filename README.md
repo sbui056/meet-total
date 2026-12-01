@@ -1,22 +1,39 @@
 # Predicting a powerlifter's next meet total
 
-From a lifter's earlier competitions and the facts known at weigh-in, how close can we get to their squat + bench +
-deadlift total at their next meet? This project builds that prediction on 1.8 million meet-to-meet examples from
-[OpenPowerlifting](https://www.openpowerlifting.org), compares course models with domain baselines and gradient
-boosting, and tests everything on meets from 2024 onward.
+[![Watch the 22-minute video walkthrough](assets/video-thumbnail.png)](https://drive.google.com/file/d/1H1FXtreJYBpa05Fq6BhIWxcEd4HQ5Ym1/view?usp=sharing)
 
-- **Notebook:** [sbui056.github.io/meet-total](https://sbui056.github.io/meet-total/) ([`workbook.html`](workbook.html))
-- **Video walkthrough (22 min):** [Google Drive](https://drive.google.com/file/d/1H1FXtreJYBpa05Fq6BhIWxcEd4HQ5Ym1/view?usp=sharing)
-- **Slides:** [`slides/deck.pdf`](slides/deck.pdf)
-- **Related work:** [`related_work.md`](related_work.md)
+**[Video walkthrough](https://drive.google.com/file/d/1H1FXtreJYBpa05Fq6BhIWxcEd4HQ5Ym1/view?usp=sharing)** |
+**[Notebook](https://sbui056.github.io/meet-total/)** |
+**[Slides (PDF)](slides/deck.pdf)** |
+**[Related work](related_work.md)**
 
-Built for UCSD CSE 158/258 (Web Mining and Recommender Systems), Fall 2026, Assignment 2.
+Before every competition, a powerlifter asks: what should I expect to total? The usual answer is "about the same as
+last time." This project predicts a lifter's squat + bench + deadlift total at their next meet from their competition
+history and the facts known at weigh-in. It uses 1.8 million meet-to-meet examples from
+[OpenPowerlifting](https://www.openpowerlifting.org) and is tested on 443,697 meets from 2024 onward.
+
+**Result:** gradient boosting cuts the error of "same as last time" by **31%**, from 30.3 kg to **20.9 kg** mean
+absolute error, and gives an 80% prediction range that holds up on unseen data.
+
+Built for UCSD CSE 158/258 (Web Mining and Recommender Systems), Fall 2026.
+
+## Highlights
+
+- **End-to-end pipeline on 4 million raw results:** cleaning of duplicate entries, divisions and re-listed meets,
+  then leak-free features built only from each lifter's earlier meets (pandas, vectorized; about 4 seconds for
+  2.6 million rows).
+- **Honest evaluation:** time-based train/validation/test split, test set scored once, paired bootstrap confidence
+  intervals, error by subgroup, calibration, and a feature ablation.
+- **Models compared:** domain baselines (including the DOTS strength formula), linear and ridge regression, a
+  per-lifter bias model from recommender systems, and LightGBM with quantile models for prediction ranges.
+- **Tested:** unit tests cover the cleaning rules, the DOTS formula against OpenPowerlifting's own scores, the time split, and a
+  check that no feature can see the meet being predicted.
 
 ## Results
 
-Test set: 443,697 meets from 2024-01-01 to 2026-11-22, scored once after all tuning on 2023. MAE and RMSE in kg.
+Test set: 443,697 meets from 2024-01-01 to 2026-11-22. MAE and RMSE in kg.
 
-| Model | MAE | RMSE | Within 2.5% |
+| Model | MAE | RMSE | Within 2.5% of actual |
 |---|---|---|---|
 | Global mean | 141.7 | 168.1 | 4.5% |
 | Personal mean | 48.9 | 67.1 | 12.4% |
@@ -26,41 +43,50 @@ Test set: 443,697 meets from 2024-01-01 to 2026-11-22, scored once after all tun
 | Linear regression / ridge | 25.8 | 43.5 | 34.9% |
 | **LightGBM** | **20.9** | **36.7** | **43.7%** |
 
-- LightGBM cuts the error of "same as last time" by 31% (paired bootstrap CI of the difference −9.4 to −9.3 kg).
-  Its 10th–90th percentile models give an 80% range that covers 77.6% of test totals.
-- Bodyweight change is the most useful fact at weigh-in. Leaving it out costs LightGBM 2.7 kg of validation MAE;
-  leaving out age costs 0.4 kg.
-- Gains shrink with experience: the median change is +22.7 kg after one meet and +6.8 kg after ten.
-- A per-lifter bias adds little, even for lifters with a long record: progression is mostly shared, not personal.
-- Texas high-school federations make up a third of all examples and most meets a week or two apart.
+What the data shows:
 
-## The task
+- **Bodyweight change is the most useful fact at weigh-in.** Leaving it out costs LightGBM 2.7 kg of validation MAE;
+  leaving out age costs only 0.4 kg.
+- **Gains shrink with experience:** the median change is +22.7 kg after a lifter's first meet and +6.8 kg after
+  their tenth.
+- **Progression is mostly shared, not personal:** a per-lifter bias barely helps, even for lifters with a long record.
+- **The 80% range is close to calibrated:** it contains 77.6% of test totals.
+- **A surprise in the data:** two Texas high-school federations supply a third of all examples, and most meets held a
+  week or two apart.
 
-Each example is one lifter at one full-power meet after their first. Features come only from that lifter's earlier
-meets (last total and lifts, best and mean total, number of meets, time since the last and first meet, bodyweight
-change, last DOTS score, recent trend) plus the weigh-in facts of the meet itself (bodyweight, age, sex, equipment,
-federation, drug-tested, date). The models predict the change from the last total. The split is by date: train
-before 2023, validate on 2023, test from 2024 on.
+## How it works
+
+Each example is one lifter at one full-power meet after their first. Features come only from earlier meets (last
+total and lifts, best and mean total, number of meets, time since the last and first meet, bodyweight change, last
+DOTS score, recent trend), plus that meet's weigh-in facts (bodyweight, age, sex, equipment, federation, drug-tested,
+date). Every model predicts the change from the last total. Data before 2023 is for training, 2023 for tuning, and
+2024 onward for the final test.
 
 ## Repository
 
 | Path | What it is |
 |---|---|
-| `workbook.html` | The executed notebook as a web page (served by GitHub Pages) |
-| `assignment2.ipynb` | The notebook itself |
-| `a2/` | The functions the notebook calls: data cleaning (`data.py`), DOTS and leak-free features (`features.py`), metrics, baselines and models (`models.py`) |
-| `tests/` | Unit tests for `a2/`, including a check that no feature can see the meet being predicted |
-| `results.json`, `figures/` | Every number and figure, written by the notebook |
-| `slides/deck.pdf` | The slides from the video |
-| `related_work.md` | Citations, each checked against the source, and the findings compared |
+| [`workbook.html`](https://sbui056.github.io/meet-total/) | The executed notebook as a web page |
+| [`assignment2.ipynb`](assignment2.ipynb) | The notebook |
+| [`a2/`](a2) | The functions the notebook calls: data cleaning, DOTS and features, metrics, baselines and models |
+| [`tests/`](tests) | Unit tests for `a2/` |
+| [`results.json`](results.json), [`figures/`](figures) | Every number and figure, written by the notebook |
+| [`slides/deck.pdf`](slides/deck.pdf) | Slides from the video |
+| [`related_work.md`](related_work.md) | Prior work, each citation checked against its source, and how the findings compare |
 
-To run it, install `requirements.txt` (Python 3.13), then `python3 -m pytest tests`. The notebook also needs the
-OpenPowerlifting CSV (about 4 million rows, not in this repo): unzip
+## Running it
+
+```bash
+pip install -r requirements.txt     # Python 3.13
+python3 -m pytest tests
+```
+
+The notebook also needs the OpenPowerlifting CSV (about 4 million rows, not stored here). Unzip
 https://openpowerlifting.gitlab.io/opl-csv/files/openpowerlifting-latest.zip into `data/`, or set `OPL_CSV` to the
-CSV's path, and run the notebook (about 5 minutes on 8 cores). A newer download gives slightly different numbers.
+CSV's path, then run `assignment2.ipynb` (about 5 minutes on 8 cores). The results above use the snapshot of
+2026-11-28; a newer download gives slightly different numbers.
 
 ## Data
 
-OpenPowerlifting data is in the public domain; this project uses the snapshot of 2026-11-28. This project uses data
-from the OpenPowerlifting project, https://www.openpowerlifting.org. Lifters are real people, so no table or figure
-here shows a name.
+This project uses data from the OpenPowerlifting project, https://www.openpowerlifting.org, which is in the public
+domain. Lifters are real people, so no table or figure here shows a name.
