@@ -42,6 +42,23 @@ change, last DOTS score, recent trend) plus the weigh-in facts of the meet itsel
 federation, drug-tested, date). The models predict the change from the last total. The split is by date: train
 before 2023, validate on 2023, test from 2024 on.
 
+## Repository
+
+| Path | What it is |
+|---|---|
+| `workbook.html` | The executed notebook as a web page (served by GitHub Pages) |
+| `assignment2.ipynb` | The notebook itself |
+| `a2/` | The functions the notebook calls: data cleaning (`data.py`), DOTS and leak-free features (`features.py`), metrics, baselines and models (`models.py`) |
+| `tests/` | Unit tests for `a2/`, including a check that no feature can see the meet being predicted |
+| `results.json`, `figures/` | Every number and figure, written by the notebook |
+| `slides/deck.pdf` | The slides from the video |
+| `related_work.md` | Citations, each checked against the source, and the findings compared |
+
+To run it, install `requirements.txt` (Python 3.13), then `python3 -m pytest tests`. The notebook also needs the
+OpenPowerlifting CSV (about 4 million rows, not in this repo): unzip
+https://openpowerlifting.gitlab.io/opl-csv/files/openpowerlifting-latest.zip into `data/`, or set `OPL_CSV` to the
+CSV's path, and run the notebook (about 5 minutes on 8 cores). A newer download gives slightly different numbers.
+
 ## Data
 
 OpenPowerlifting data is in the public domain; this project uses the snapshot of 2026-11-28. This project uses data
